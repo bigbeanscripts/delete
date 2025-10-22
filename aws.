@@ -136,6 +136,8 @@ local typeDropdown = Tabs.PetDelete:Dropdown("SelectTypes", {
         end
     end
 })
+
+
 local autoDeleteToggle = Tabs.PetDelete:AddToggle("AutoDelete", {
     Title = "Auto Delete (Selected)",
     Description = "Only works for Unlocked Pets",
@@ -157,9 +159,7 @@ autoDeleteToggle:OnChanged(function()
                     continue
                 end
                 
-                -- Collect pet IDs to delete
-                local petIdsToDelete = {}
-                
+                -- Process each pet
                 for petId, petData in pairs(ownedPets) do
                     if type(petData) == "table" and not petData.Locked then
                         local petKey = petData.Key
@@ -202,21 +202,14 @@ autoDeleteToggle:OnChanged(function()
                                 end
                             end
                             
+                            -- Delete the pet if it matches criteria
                             if shouldDelete then
-                                table.insert(petIdsToDelete, tostring(petId))
+                                pcall(function()
+                                    game:GetService("ReplicatedStorage").Packages.Knit.Services.PetService.RF.delete:InvokeServer(tostring(petId))
+                                end)
+                                task.wait()
                             end
                         end
-                    end
-                end
-                
-                -- Delete all matching pets in one remote call
-                if #petIdsToDelete > 0 then
-                    local success = pcall(function()
-                        game:GetService("ReplicatedStorage").Packages.Knit.Services.PetService.RF.delete:InvokeServer(petIdsToDelete)
-                    end)
-                    
-                    if success then
-                    else
                     end
                 end
                 
@@ -233,6 +226,5 @@ SaveManager:IgnoreThemeSettings()
 SaveManager:SetIgnoreIndexes{}
 InterfaceManager:SetFolder("FluentScriptHub")
 SaveManager:SetFolder("FluentScriptHub/specific-game")
-
 
 
