@@ -1,0 +1,233 @@
+
+
+loadstring(game:HttpGet("https://raw.githubusercontent.com/SenhorLDS/ProjectLDSHUB/refs/heads/main/Anti%20AFK"))()
+local Library = loadstring(game:HttpGet("https://github.com/ActualMasterOogway/Fluent-Renewed/releases/latest/download/Fluent.luau"))()
+local SaveManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/bigbeanscripts/Pet-Warriors/refs/heads/main/test"))()
+local InterfaceManager = loadstring(game:HttpGet("https://raw.githubusercontent.com/ActualMasterOogway/Fluent-Renewed/master/Addons/InterfaceManager.luau"))()
+
+local Window = Library:Window{
+    Title = "Pet Delete",
+    SubTitle = "By Duckie",
+    TabWidth = 160,
+    Size =  UDim2.fromOffset(580, 460),
+    Resize = false, 
+    Theme = "Darker",
+    MinimizeKey = Enum.KeyCode.LeftShift
+}
+
+
+local Tabs = {
+    PetDelete = Window:AddTab({ Title = "Delete Pets", Icon = "paw" }),
+}
+
+
+local petEnumSource = game:GetService("ReplicatedStorage").Enums.Pets
+local petOptions = {}
+local petDisplayToKey = {}
+
+if petEnumSource then
+    local ok, enumTable = pcall(function() return require(petEnumSource) end)
+    if ok and type(enumTable) == "table" then
+        -- build display -> key map and options using spaced display names
+        for k, v in pairs(enumTable) do
+            local rawKey
+            if type(k) == "number" then
+                rawKey = tostring(v)
+            else
+                rawKey = tostring(k)
+            end
+
+            -- create a friendly display name from the raw key:
+            -- insert spaces between lower->upper transitions and replace underscores
+            local display = rawKey:gsub("_", " ")
+            display = display:gsub("(%l)(%u)", "%1 %2")
+            display = display:gsub("(%u)(%u%l)", "%1 %2") -- handle acronyms followed by normal word
+
+            petDisplayToKey[display] = rawKey
+            table.insert(petOptions, display)
+        end
+    else
+        -- fallback: treat Pets as an Instance folder with children named for each pet
+        for _, child in ipairs(petEnumSource:GetChildren()) do
+            local rawKey = child.Name
+            local display = rawKey:gsub("_", " "):gsub("(%l)(%u)", "%1 %2"):gsub("(%u)(%u%l)", "%1 %2")
+            petDisplayToKey[display] = rawKey
+            table.insert(petOptions, display)
+        end
+    end
+end
+
+table.sort(petOptions)
+
+local selectedPets = {}
+
+local function normalizeSelection(sel)
+    local out = {}
+    if type(sel) ~= "table" then return out end
+
+    -- Detect array-style selection (numeric indices)
+    local isArray = false
+    for i = 1, #sel do
+        if sel[i] ~= nil then isArray = true break end
+    end
+
+    if isArray then
+        for i = 1, #sel do
+            local display = tostring(sel[i])
+            local key = petDisplayToKey[display]
+            if not key then
+                -- fallback: remove spaces/punctuation to approximate key
+                key = display:gsub("%s+", ""):gsub("[^%w]", "")
+            end
+            table.insert(out, key)
+        end
+    else
+        -- Map-style: { ["Display Name"] = true, ... }
+        for k, v in pairs(sel) do
+            if v then
+                local display = tostring(k)
+                local key = petDisplayToKey[display]
+                if not key then
+                    key = display:gsub("%s+", ""):gsub("[^%w]", "")
+                end
+                table.insert(out, key)
+            end
+        end
+    end
+
+    return out
+end
+
+local petDropdown = Tabs.PetDelete:Dropdown("SelectPets", {
+    Title = "Select Pets",
+    Description = "Choose pets to delete.",
+    Values = petOptions,
+    Multi = true,
+    Searchable = true,
+    Default = {},
+    Callback = function(value)
+        selectedPets = normalizeSelection(value)
+        if #selectedPets == 0 then
+        else
+        end
+    end
+})
+
+local typeOptions = {
+    "Normal",
+    "Golden",
+    "Void",
+    "Shiny Normal",
+    "Shiny Golden",
+    "Shiny Void",
+}
+
+local selectedTypes = {}
+
+local typeDropdown = Tabs.PetDelete:Dropdown("SelectTypes", {
+    Title = "Type",
+    Description = "Select pet types.",
+    Values = typeOptions,
+    Multi = true,
+    Searchable = true,
+    Default = {},
+    Callback = function(value)
+        selectedTypes = normalizeSelection(value)
+        if #selectedTypes == 0 then
+        else
+        end
+    end
+})
+
+
+local autoDeleteToggle = Tabs.PetDelete:AddToggle("AutoDelete", {
+    Title = "Auto Delete (Selected)",
+    Description = "Only works for Unlocked Pets",
+    Default = false
+})
+
+autoDeleteToggle:OnChanged(function()
+    if autoDeleteToggle.Value then
+        spawn(function()
+            while autoDeleteToggle.Value do
+                -- Get all owned pets
+                local ok, ownedPets = pcall(function()
+                    return game:GetService("ReplicatedStorage").Packages.Knit.Services.PetService.RF.getOwned:InvokeServer()
+                end)
+                
+                if not ok or not ownedPets then
+                    warn("Failed to get owned pets")
+                    wait(1)
+                    continue
+                end
+                
+                -- Process each pet
+                for petId, petData in pairs(ownedPets) do
+                    if type(petData) == "table" and not petData.Locked then
+                        local petKey = petData.Key
+                        local petTier = petData.Tier or "Normal"
+                        local isShiny = petData.Shiny == true
+                        
+                        -- Check if this pet's key matches selected pets
+                        local keyMatches = false
+                        for _, selectedKey in ipairs(selectedPets) do
+                            if petKey == selectedKey then
+                                keyMatches = true
+                                break
+                            end
+                        end
+                        
+                        if keyMatches then
+                            -- Check if type matches selected types
+                            local shouldDelete = false
+                            
+                            for _, selectedType in ipairs(selectedTypes) do
+                                local typeMatch = false
+                                
+                                if selectedType == "Normal" then
+                                    typeMatch = (petTier == "Normal" and not isShiny)
+                                elseif selectedType == "Golden" then
+                                    typeMatch = (petTier == "Golden" and not isShiny)
+                                elseif selectedType == "Void" then
+                                    typeMatch = (petTier == "Void" and not isShiny)
+                                elseif selectedType == "Shiny Normal" or selectedType == "ShinyNormal" then
+                                    typeMatch = (petTier == "Normal" and isShiny)
+                                elseif selectedType == "Shiny Golden" or selectedType == "ShinyGolden" then
+                                    typeMatch = (petTier == "Golden" and isShiny)
+                                elseif selectedType == "Shiny Void" or selectedType == "ShinyVoid" then
+                                    typeMatch = (petTier == "Void" and isShiny)
+                                end
+                                
+                                if typeMatch then
+                                    shouldDelete = true
+                                    break
+                                end
+                            end
+                            
+                            -- Delete the pet if it matches criteria
+                            if shouldDelete then
+                                pcall(function()
+                                    game:GetService("ReplicatedStorage").Packages.Knit.Services.PetService.RF.delete:InvokeServer(tostring(petId))
+                                end)
+                                wait(0.1)
+                            end
+                        end
+                    end
+                end
+                
+                wait(2) -- Wait before next check cycle
+            end
+        end)
+    end
+end)
+
+-- Hand the library over to our managers
+SaveManager:SetLibrary(Library)
+InterfaceManager:SetLibrary(Library)
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes{}
+InterfaceManager:SetFolder("FluentScriptHub")
+SaveManager:SetFolder("FluentScriptHub/specific-game")
+
+
+
