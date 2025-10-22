@@ -136,8 +136,6 @@ local typeDropdown = Tabs.PetDelete:Dropdown("SelectTypes", {
         end
     end
 })
-
-
 local autoDeleteToggle = Tabs.PetDelete:AddToggle("AutoDelete", {
     Title = "Auto Delete (Selected)",
     Description = "Only works for Unlocked Pets",
@@ -159,7 +157,9 @@ autoDeleteToggle:OnChanged(function()
                     continue
                 end
                 
-                -- Process each pet
+                -- Collect pet IDs to delete
+                local petIdsToDelete = {}
+                
                 for petId, petData in pairs(ownedPets) do
                     if type(petData) == "table" and not petData.Locked then
                         local petKey = petData.Key
@@ -202,14 +202,21 @@ autoDeleteToggle:OnChanged(function()
                                 end
                             end
                             
-                            -- Delete the pet if it matches criteria
                             if shouldDelete then
-                                pcall(function()
-                                    game:GetService("ReplicatedStorage").Packages.Knit.Services.PetService.RF.delete:InvokeServer(tostring(petId))
-                                end)
-                                wait(0.1)
+                                table.insert(petIdsToDelete, tostring(petId))
                             end
                         end
+                    end
+                end
+                
+                -- Delete all matching pets in one remote call
+                if #petIdsToDelete > 0 then
+                    local success = pcall(function()
+                        game:GetService("ReplicatedStorage").Packages.Knit.Services.PetService.RF.delete:InvokeServer(petIdsToDelete)
+                    end)
+                    
+                    if success then
+                    else
                     end
                 end
                 
